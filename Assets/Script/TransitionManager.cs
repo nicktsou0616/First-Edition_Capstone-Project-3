@@ -38,6 +38,7 @@ public class TransitionManager : MonoBehaviour
 
     // 防止同時觸發多個轉場
     private static bool isTransitioning = false;
+    public static bool IsTransitioning => isTransitioning;
 
     /// <summary>
     /// 使用指定的轉場 Prefab 切換 Scene。

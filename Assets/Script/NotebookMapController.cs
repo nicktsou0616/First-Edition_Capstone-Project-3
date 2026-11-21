@@ -31,6 +31,12 @@ public class NotebookMapController : MonoBehaviour
     [SerializeField] private RectTransform selector;
     [SerializeField] private TextMeshProUGUI areaNameText;
 
+    [Header("快速傳送")]
+    [SerializeField] private GameObject teleportTransitionPrefab;
+    [SerializeField] private Button toBedroomButton;
+    [SerializeField] private Button toAuditoriumButton;
+    [SerializeField] private GameObject teleportConfirmRoot;
+
     private const string VisitedFlagPrefix = "NotebookMapVisited:";
 
     private readonly List<GameObject> areaButtons = new List<GameObject>();
@@ -40,6 +46,7 @@ public class NotebookMapController : MonoBehaviour
     private bool uiBuilt;
     private Image taskMarker;
     private TaskMarkerIconSet markerIconSet;
+    private string pendingTeleportScene;
 
     private void Awake()
     {
@@ -65,14 +72,17 @@ public class NotebookMapController : MonoBehaviour
         if (currentArea != null) RegisterScene(currentArea.sceneName);
 
         selectedArea = currentArea;
+        CancelTeleport();
         BuildVisitedButtons();
         previousShowAllMappsForTesting = showAllMapsForTesting;
         RefreshMap();
         RefreshTaskGuide();
+        RefreshTeleportButtons();
     }
 
     private void Update()
     {
+        RefreshTeleportButtons();
         if (previousShowAllMappsForTesting != showAllMapsForTesting)
         {
             previousShowAllMappsForTesting = showAllMapsForTesting;
@@ -88,6 +98,55 @@ public class NotebookMapController : MonoBehaviour
             selectedArea.sceneName == SceneManager.GetActiveScene().name)
             RefreshPlayerDot();
         RefreshTaskGuide();
+    }
+
+    private void RefreshTeleportButtons()
+    {
+        if (toBedroomButton != null)
+            toBedroomButton.interactable = CanTeleport("Bedroom");
+        if (toAuditoriumButton != null)
+            toAuditoriumButton.interactable = CanTeleport("Auditorium");
+    }
+
+    private bool CanTeleport(string sceneName)
+    {
+        if (teleportTransitionPrefab == null || TransitionManager.IsTransitioning ||
+            SceneManager.GetActiveScene().name == sceneName ||
+            !Application.CanStreamedLevelBeLoaded(sceneName))
+            return false;
+
+        StoryManager story = FindFirstObjectByType<StoryManager>();
+        if (story != null && story.isPlayingStory) return false;
+
+        PlayerController player = FindFirstObjectByType<PlayerController>();
+        return player != null && player.gameObject.activeInHierarchy && player.enabled;
+    }
+
+    public void AskBedroom() => AskTeleport("Bedroom");
+    public void AskAuditorium() => AskTeleport("Auditorium");
+
+    private void AskTeleport(string sceneName)
+    {
+        if (!CanTeleport(sceneName)) return;
+        pendingTeleportScene = sceneName;
+        if (teleportConfirmRoot != null) teleportConfirmRoot.SetActive(true);
+    }
+
+    public void CancelTeleport()
+    {
+        pendingTeleportScene = null;
+        if (teleportConfirmRoot != null) teleportConfirmRoot.SetActive(false);
+    }
+
+    public void ConfirmTeleport()
+    {
+        string sceneName = pendingTeleportScene;
+        CancelTeleport();
+        if (string.IsNullOrEmpty(sceneName) || !CanTeleport(sceneName)) return;
+
+        // GameDirector uses this ID when the new scene loads. Clear any story destination.
+        StoryManager.nextSpawnID = "";
+        TransitionManager.LoadScene(sceneName, teleportTransitionPrefab);
     }
 
     private GameProgress GetProgress()
